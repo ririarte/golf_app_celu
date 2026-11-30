@@ -65,6 +65,7 @@ const CANCHAS={
 const ETQ=['Eagle','Birdie','Par','Bogey','Doble+'];
 const S23_FLAGS = ['S23_OBST'];
 const APCH_FLAGS = ['BKR', 'LAR', 'COR', 'IZQ', 'DER', 'APCH_OBST'];
+const PUTT_FLAGS = ['IZQ', 'DER', 'LARGO', 'CORTO'];
 const KEY='golf_v1';
 let db=JSON.parse(localStorage.getItem(KEY)||'null')||{
   actual:null,
@@ -122,7 +123,7 @@ function sumaCat(hoyos,r,campo){
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){msg='No se pudo guardar en el celular: '+e.message}}
 const R=()=>db.rondas[db.actual];
 const par=n=>CANCHAS[R().cancha][n-1][0], hcp=n=>CANCHAS[R().cancha][n-1][1];
-function H(n){const r=R();return r.h[n]||(r.h[n]={pp:0,pg:0,ay:0,ag:0,pen:0,s:0,am:0,ok:0,apchFlags:[],s23Flags:[]})}
+function H(n){const r=R();return r.h[n]||(r.h[n]={pp:0,pg:0,ay:0,ag:0,pen:0,s:0,am:0,ok:0,apchFlags:[],s23Flags:[],puttFlags:[]})}
 const mio=(n)=>{const h=H(n);return h.pg+h.ag+(par(n)==3?0:h.s)+h.pen};
 function hayAmigo(){const r=R();return !!(r.amigo&&r.tieneAmigo)}
 function hoyosJugados(hasta){const r=R(),res=[];for(let i=1;i<=hasta;i++){if(r.h[i]&&r.h[i].ok)res.push(i)}return res}
@@ -223,6 +224,16 @@ function toggleApchFlag(flag){
   save();
   render();
 }
+function togglePuttFlag(flag){
+  const h=H(R().hoyo);
+  if(!Array.isArray(h.puttFlags))h.puttFlags=[];
+  const i=h.puttFlags.indexOf(flag);
+  if(i===-1)h.puttFlags.push(flag);
+  else h.puttFlags.splice(i,1);
+  save();
+  render();
+}
+
 function ir(n){
   const r=R();
   if(r.volverA==null && r.hoyo!==n) r.volverA=r.hoyo;
@@ -326,6 +337,13 @@ function apchFlagsHtml(h){
     return `<button class="${sel?'sel':''}${off?' off':''}" ${off?'disabled':''} onclick="toggleApchFlag('${f}')">${f}</button>`;
   }).join('')}</div>`;
 }
+function puttFlagsHtml(h){
+  const flags=Array.isArray(h.puttFlags)?h.puttFlags:[];
+  return `<div class=apch-flags>${PUTT_FLAGS.map(f=>{
+    const sel=flags.includes(f);
+    return `<button class="${sel?'sel':''}" onclick="togglePuttFlag('${f}')">${f}</button>`;
+  }).join('')}</div>`;
+}
 function vHome(){
   const ids=Object.keys(db.rondas).sort().reverse();
   return `<h1>Golf</h1>${ok?`<div class=ok>${ok}</div>`:''}${msg?`<div class=err>${esc(msg)}</div>`:''}
@@ -354,13 +372,14 @@ function vHoyo(){
   const r=R(),n=r.hoyo,h=H(n),p=par(n);
   if(!Array.isArray(h.apchFlags))h.apchFlags=[];
   if(!Array.isArray(h.s23Flags))h.s23Flags=[];
+  if(!Array.isArray(h.puttFlags))h.puttFlags=[];
   let tot=0,totA=0,pp=0,jugados=0;
   for(let i=1;i<=18;i++){const x=r.h[i];if(x&&x.ok){tot+=mio(i);pp+=par(i);jugados++;if(r.tieneAmigo)totA+=(x.am||0)}}
   return `<div class=hd><b>${esc(r.cancha)}</b><span class=hn>${n}</span><span class=tg>PAR ${p}<br>HCP ${hcp(n)}</span></div>
   <div class=run>${esc(r.yo)}: ${tot} (${signo(tot-pp)})${r.tieneAmigo?` · ${esc(r.amigo)}: ${totA} (${signo(totA-pp)})`:''} · ${jugados}/18${h.ok?' · hoyo ya confirmado':''}</div>
   ${r.volverA!=null?`<div class=ok>Corrigiendo el hoyo ${n}. Al confirmar, volves al hoyo ${r.volverA}.</div>`:''}
   ${msg?`<div class=err>${esc(msg)}</div>`:''}
-  <div class=blk><div class=lbl>⛳ Putts</div><div class=g2>${box('pp','PASOS PUTT',h.pp,'PASOS')}${box('pg','GOLPES PUTT',h.pg,'GOLPES')}</div></div>
+  <div class=blk><div class=lbl>⛳ Putts</div><div class=g2>${box('pp','PASOS PUTT',h.pp,'PASOS')}${box('pg','GOLPES PUTT',h.pg,'GOLPES')}</div>${puttFlagsHtml(h)}</div>
   <div class=blk><div class=lbl>🎯 APCH</div><div class=g2>${box('ay','YARDAS APCH',h.ay,'YARDAS')}${box('ag','GOLPES APCH',h.ag,'GOLPES')}</div></div>
   <div class=blk><div class=g2><div class=lbl>Penalties</div><div class=lbl>🏌️ S+2+3</div></div><div class=g2>${box('pen','PENALTIES',h.pen,'GOLPES NETOS')}${box('s','GOLPES S+2+3',p==3?0:h.s,'GOLPES',p==3)}</div></div>
   ${!r.amigo?`<div class=blk><div class=lbl>👥 Nombre del amigo</div><input placeholder="Escribí el nombre de tu amigo" onchange="setAmigo(this.value)"></div>`:''}
@@ -478,7 +497,15 @@ if(picker.k==='ag'){
   }).join('');
   return `<div class=ov onclick="picker=null;render()"></div><div class=sh><h3>${picker.t}</h3><div class=gr>${numeros}</div><div class=gr style="margin-top:8px">${banderas}</div></div>`;
 }
-
+if(picker.k==='pg'){
+  const flags=Array.isArray(h.puttFlags)?h.puttFlags:[];
+  const numeros=[0,1,2,3,4,5].map(v=>`<button class="${v==h.pg?'sel':''}" onclick="setv(${v})">${v}</button>`).join('');
+  const banderas=PUTT_FLAGS.map(f=>{
+    const sel=flags.includes(f);
+    return `<button class="${sel?'sel':''}" onclick="togglePuttFlag('${f}')">${f}</button>`;
+  }).join('');
+  return `<div class=ov onclick="picker=null;render()"></div><div class=sh><h3>${picker.t}</h3><div class=gr>${numeros}</div><div class=gr style="margin-top:8px">${banderas}</div></div>`;
+}
 if(picker.k==='s'){
   const flags=Array.isArray(h.s23Flags)?h.s23Flags:[];
   const numeros=[1,2,3,4,5].map(v=>`<button class="${v==h.s?'sel':''}" onclick="setS23Golpes(${v})">${v}</button>`).join('');
